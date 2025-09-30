@@ -20,9 +20,6 @@
     const supabaseKey = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImN3c3hlZmJ0ZGhobndiZnJzdnpuIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NTkyMjkxNjgsImV4cCI6MjA3NDgwNTE2OH0.ODfpIfu0IJ8Ik2CR6e0HHyldlx-gR-kPRzfUulqypiU';
     const supabase = window.supabase.createClient(supabaseUrl, supabaseKey);
 
-    const ADMIN_USERNAME = 'admin';
-    const ADMIN_PASSWORD = 'binkie';
-
     function NotesApp() {
       const [users, setUsers] = useState([]);
       const [pendingUsers, setPendingUsers] = useState([]);
@@ -89,13 +86,7 @@
 
         try {
           if (isLogin) {
-            if (formData.username === ADMIN_USERNAME && formData.password === ADMIN_PASSWORD) {
-              setCurrentUser({ id: 'admin', username: ADMIN_USERNAME, isAdmin: true });
-              setFormData({ username: '', password: '' });
-              setShowAdmin(true);
-              return;
-            }
-
+            // Check user login in database
             const { data: user, error } = await supabase
               .from('users')
               .select('*')
@@ -104,13 +95,14 @@
               .single();
 
             if (error || !user) {
-              const { data: pendingUser } = await supabase
+              // Check if user exists but wrong password
+              const { data: existingUser } = await supabase
                 .from('users')
                 .select('*')
                 .eq('username', formData.username)
                 .single();
 
-              if (pendingUser && !pendingUser.approved) {
+              if (existingUser && !existingUser.approved) {
                 setError('Your registration is pending admin approval');
               } else {
                 setError('Invalid username or password');
@@ -123,14 +115,16 @@
               return;
             }
 
-            setCurrentUser(user);
+            // Check if user is admin
+            if (user.is_admin) {
+              setCurrentUser({ ...user, isAdmin: true });
+              setShowAdmin(true);
+            } else {
+              setCurrentUser(user);
+            }
             setFormData({ username: '', password: '' });
           } else {
-            if (formData.username === ADMIN_USERNAME) {
-              setError('This username is reserved');
-              return;
-            }
-
+            // Registration - regular users only
             const { data: existingUser } = await supabase
               .from('users')
               .select('username')
@@ -148,7 +142,8 @@
                 id: Date.now(),
                 username: formData.username,
                 password: formData.password,
-                approved: false
+                approved: false,
+                is_admin: false
               }]);
 
             if (error) throw error;
